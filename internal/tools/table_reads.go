@@ -14,6 +14,8 @@ var readTools = []Tool{
 		Views: append([]View{
 			{Action: "list", Help: "active alerts across the fleet; df, query sourceType.", Path: "/v2/alerts", DF: true, Brief: alertBrief},
 			{Action: "device", Help: "active alerts on device id.", Path: "/v2/device/{id}/alerts", Brief: alertBrief},
+			{Action: "notification_channels", Help: "notification channels: where alerts are sent.", Path: "/v2/notification-channels"},
+			{Action: "notification_channels_enabled", Help: "enabled notification channels only.", Path: "/v2/notification-channels/enabled"},
 		}, alertWriteViews...)},
 	{Name: "ninjaone_activity", Group: "alerts", Title: "Activities and jobs",
 		Description: "What happened: the NinjaOne activity log (newest first), and jobs running now. " +
@@ -39,6 +41,8 @@ var readTools = []Tool{
 			{Action: "fleet_os_installs", Help: "OS patch installs across devices matching df.", Path: "/v2/queries/os-patch-installs", Paging: Cursor, Items: "results", DF: true},
 			{Action: "fleet_software", Help: "software patches across devices matching df.", Path: "/v2/queries/software-patches", Paging: Cursor, Items: "results", DF: true},
 			{Action: "fleet_software_installs", Help: "software patch installs across devices matching df.", Path: "/v2/queries/software-patch-installs", Paging: Cursor, Items: "results", DF: true},
+			{Action: "scan_groups", Help: "vulnerability scan groups (imported third-party scanner CSVs): status, vendor, last upload, records processed.", Path: "/v2/vulnerability/scan-groups"},
+			{Action: "scan_group", Help: "one vulnerability scan group (id).", Path: "/v2/vulnerability/scan-groups/{id}", Single: true},
 		}},
 
 	// docs
