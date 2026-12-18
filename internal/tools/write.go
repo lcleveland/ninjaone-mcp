@@ -41,6 +41,12 @@ func (d Deps) write(ctx context.Context, tool string, v View, in Input) (any, er
 			return nil, err
 		}
 	}
+	if v.Confirm || (v.Dispatch && v.Destructive) {
+		if err := askUser(ctx, fmt.Sprintf("NinjaOne %s %s on device %s (confirm: %q).\nReason: %s\nAllow it?",
+			tool, v.Action, scalarString(in.ID), in.Confirm, reason)); err != nil {
+			return nil, err
+		}
+	}
 	var since string
 	if v.Dispatch {
 		since = d.latestActivity(ctx, in.ID)

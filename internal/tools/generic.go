@@ -200,8 +200,8 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 			DestructiveHint: new(len(d.Config.Enabled()) > 0),
 			OpenWorldHint:   new(true),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
-		out, err := d.generic(ctx, rs, in)
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
+		out, err := d.generic(withSession(ctx, req), rs, in)
 		return nil, out, err
 	})
 	return nil

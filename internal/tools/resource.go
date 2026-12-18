@@ -14,7 +14,7 @@ import (
 type Input struct {
 	Action  string         `json:"action" jsonschema:"what to do"`
 	ID      any            `json:"id,omitempty" jsonschema:"the object id (or uid) the action needs"`
-	DF      string         `json:"df,omitempty" jsonschema:"device filter, e.g. \"org = 12 AND class in (WINDOWS_SERVER,WINDOWS_WORKSTATION) AND offline\". AND only, no OR; pending devices are hidden unless status = PENDING"`
+	DF      string         `json:"df,omitempty" jsonschema:"device filter, e.g. \"org = 12 AND class in (WINDOWS_SERVER,WINDOWS_WORKSTATION) AND offline\" (ChromeOS devices are class CHROMEOS). AND only, no OR; pending devices are hidden unless status = PENDING"`
 	Query   map[string]any `json:"query,omitempty" jsonschema:"extra query params (and path values the action names), e.g. {\"status\": \"FAILED\"}"`
 	Fields  string         `json:"fields,omitempty" jsonschema:"comma-separated top-level fields to return instead of the default brief set"`
 	Cursor  string         `json:"cursor,omitempty" jsonschema:"next_cursor from the previous call of the same action, to get the next page"`
@@ -82,7 +82,8 @@ func registerTool(s *mcp.Server, d Deps, t Tool) error {
 			DestructiveHint: new(slices.ContainsFunc(views, func(v View) bool { return v.Destructive })),
 			OpenWorldHint:   new(true),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
+		ctx = withSession(ctx, req)
 		i := slices.IndexFunc(views, func(v View) bool { return v.Action == in.Action })
 		if i < 0 {
 			return nil, nil, fmt.Errorf("action %q is not available on %s (enabled: %s)", in.Action, t.Name, strings.Join(names(views), ", "))

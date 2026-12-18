@@ -9,10 +9,10 @@ The server is read-only by default. Writes are turned on per **capability** (tic
 | Group | Tools |
 |---|---|
 | core (always on) | `ninjaone_status` (auth, scopes and reachability probe), `ninjaone_api` (any `/v2/` path, capability-gated) |
-| inventory | `ninjaone_organization`, `ninjaone_location`, `ninjaone_device` (list, list_detailed, search, get with console link), `ninjaone_device_detail` (disks, volumes, software, services, geolocation history, ...), `ninjaone_report` (fleet-wide `/v2/queries/*`), `ninjaone_lookup` (policies, device roles, groups), `ninjaone_tag` (asset tags; set, merge, delete with `--allow-documentation`), `ninjaone_software_license` (seats and assignments; writes with `--allow-device-admin`), `ninjaone_user`, `ninjaone_script` (automation library, scheduled tasks, per-device options; run with `--allow-scripts`), and with a capability enabled `ninjaone_device_action` |
+| inventory | `ninjaone_organization`, `ninjaone_location`, `ninjaone_device` (list, list_detailed, search, get with console link, dashboard_url, ITAM relationships), `ninjaone_device_detail` (disks, volumes, software, services, geolocation history, ...), `ninjaone_report` (fleet-wide `/v2/queries/*`), `ninjaone_lookup` (policies and their conditions, device roles, groups, ITAM asset relationships and types), `ninjaone_tag` (asset tags; set, merge, delete with `--allow-documentation`), `ninjaone_software_license` (seats and assignments; writes with `--allow-device-admin`), `ninjaone_user`, `ninjaone_script` (automation library, scheduled tasks, per-device options; run with `--allow-scripts`), and with a capability enabled `ninjaone_device_action` |
 | alerts | `ninjaone_alert`, `ninjaone_activity` (activity log and running jobs) |
 | patching | `ninjaone_patch` (OS and software; pending and installs; per device or fleet) |
-| docs | `ninjaone_custom_field`, `ninjaone_document`, `ninjaone_kb_article` |
+| docs | `ninjaone_custom_field` (incl. detailed fleet reports), `ninjaone_document` (incl. checklists, checklist templates, related items), `ninjaone_kb_article` |
 | ticketing | `ninjaone_ticket` (get, boards, board_run, log entries, lookups) |
 | backup | `ninjaone_backup` (jobs, integrity-check jobs, usage) |
 
@@ -45,6 +45,7 @@ Why capabilities rather than create/update/delete flags: every NinjaOne write ne
 - Every write requires `reason`. It goes to NinjaOne where the API takes one (reboot reason, maintenance message) and always to the audit log, with `x-nj-request-id`.
 - Device actions and scripts take exactly one device per call. Record writes (documents, KB articles) may batch up to `--max-bulk` (50).
 - Forced reboot, decommission and script run need `confirm` equal to the device's display name. A mismatch fails before anything is sent.
+- Disruptive device actions (reboots, script runs, patch installs, service control, policy-override resets, decommission) also ask **you** to approve them through the client's elicitation prompt, when the client supports elicitation. Decline or cancel and nothing is sent. Clients without elicitation keep the reason and `confirm` checks only.
 - Device actions return a **dispatch**: queued to the agent but not confirmed as done. The reply says how to check the device's activities for the outcome.
 - Writes are never retried automatically. NinjaOne actions have no idempotency key, so a retried reboot is a second reboot.
 - `ninjaone_api` maps every write route in NinjaOne's spec to a capability or to "never" (a test enforces this), and refuses routes it cannot classify.
