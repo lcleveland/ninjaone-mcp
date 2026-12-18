@@ -115,6 +115,19 @@ func routes() []route {
 	return append(rs, genericRoutes...)
 }
 
+// destructiveRoute reports whether a first-class action on this route is
+// destructive, so the generic tool asks the user exactly when that action would.
+func destructiveRoute(method, pattern string) bool {
+	for _, t := range Tools() {
+		for _, v := range t.Views {
+			if v.Destructive && v.method() == method && v.Path == pattern {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // classify finds the route for a concrete method and path.
 func classify(rs []route, method, path string) (route, bool) {
 	for _, r := range rs {
@@ -202,6 +215,9 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 		},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
 		out, err := d.generic(withSession(ctx, req), rs, in)
+		if res, ok := approvalResult(err); ok {
+			return res, nil, nil
+		}
 		return nil, out, err
 	})
 	return nil
@@ -243,7 +259,7 @@ func (d Deps) generic(ctx context.Context, rs []route, in APIInput) (any, error)
 
 	// The same write path as the first-class tools.
 	v := View{Action: method + " " + r.pattern, Method: method, Path: path, Capability: r.capability,
-		Body: true, Bulk: true, Confirm: r.confirm, Dispatch: r.dispatch, User: userRoute(method, r.pattern)}
+		Body: true, Bulk: true, Confirm: r.confirm, Dispatch: r.dispatch, Destructive: destructiveRoute(method, r.pattern), User: userRoute(method, r.pattern)}
 	wi := Input{Body: in.Body, Reason: in.Reason, Confirm: in.Confirm, Query: in.Query}
 	if r.confirm || r.dispatch {
 		// These routes are all /v2/device/{id}/...: the id is the 3rd segment.

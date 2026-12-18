@@ -28,7 +28,7 @@ func session(t *testing.T, cfg *config.Config, h http.HandlerFunc) *mcp.ClientSe
 	return sessionLog(t, cfg, nil, h)
 }
 
-func sessionLog(t *testing.T, cfg *config.Config, log *slog.Logger, h http.HandlerFunc) *mcp.ClientSession {
+func sessionLog(t *testing.T, cfg *config.Config, log *slog.Logger, h http.HandlerFunc, copts ...*mcp.ClientOptions) *mcp.ClientSession {
 	t.Helper()
 	if h == nil {
 		h = func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "[]") }
@@ -71,7 +71,11 @@ func sessionLog(t *testing.T, cfg *config.Config, log *slog.Logger, h http.Handl
 	if _, err := s.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "client"}, nil).Connect(ctx, ct, nil)
+	var co *mcp.ClientOptions
+	if len(copts) > 0 {
+		co = copts[0]
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "client"}, co).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

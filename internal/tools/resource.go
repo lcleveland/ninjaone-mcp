@@ -91,6 +91,9 @@ func registerTool(s *mcp.Server, d Deps, t Tool) error {
 		v := views[i]
 		if v.write() {
 			out, err := d.write(ctx, t.Name, v, in)
+			if res, ok := approvalResult(err); ok {
+				return res, nil, nil
+			}
 			return nil, out, err
 		}
 		out, err := d.read(ctx, t.Name, v, in)
