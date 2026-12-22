@@ -164,6 +164,8 @@ in
       sc.StateDirectory == "ninjaone-mcp"
       || throw "user-context: StateDirectory = ${toString sc.StateDirectory}";
     assert sc.StateDirectoryMode == "0700" || throw "user-context: StateDirectoryMode";
+    assert lib.hasPrefix "+" sc.ExecStartPre || throw "user-context: ExecStartPre must run as root";
+    assert sc.RuntimeDirectoryMode == "0700" || throw "user-context: RuntimeDirectoryMode";
     assert
       on.services.ninjaone-mcp.persistedPaths == [ "/var/lib/private/ninjaone-mcp" ]
       || throw "user-context: persistedPaths = ${toString on.services.ninjaone-mcp.persistedPaths}";
@@ -175,8 +177,12 @@ in
       || off.systemd.services.ninjaone-mcp.serviceConfig.StateDirectory == null
       || throw "user-context off: StateDirectory set";
     unitCheck "user-context" web ''
-      check "web-client-id:/persist/secrets/ninjaone-web-client-id" creds
-      check "web-client-secret:/persist/secrets/ninjaone-web-client-secret" creds
+      # Optional at runtime (issue #33): a root ExecStartPre copies them, not LoadCredential.
+      refute "web-client" creds
+      check "--web-client-id-file /run/ninjaone-mcp/web-client-id --web-client-secret-file /run/ninjaone-mcp/web-client-secret" cmd
+      cp ${lib.removePrefix "+" sc.ExecStartPre} pre
+      check "/persist/secrets/ninjaone-web-client-id" pre
+      check "/persist/secrets/ninjaone-web-client-secret" pre
       check "--oauth-redirect-url http://localhost:8233/oauth/callback" cmd
       refute "ninjaone-web-client-secret" cmd
       refute "ninjaone-web-client-secret" env

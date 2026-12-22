@@ -47,6 +47,24 @@ let
   staticUser = cfg.user != null;
   userContext = cfg.webClientIdFile != null || cfg.webClientSecretFile != null;
   stateDir = if staticUser then "/var/lib/ninjaone-mcp" else "/var/lib/private/ninjaone-mcp";
+  # The Web app files are optional at runtime (issue #33), so they skip
+  # LoadCredential, which fails the whole unit on a missing file. A root
+  # ExecStartPre copies them, only if both exist, into the 0700 runtime
+  # directory owned by the service user; the binary warns and runs without
+  # user context when they are absent.
+  webDir = "/run/ninjaone-mcp";
+  loadWebCredentials = pkgs.writeShellScript "ninjaone-mcp-web-credentials" ''
+    set -eu
+    PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+    rm -f ${webDir}/web-client-id ${webDir}/web-client-secret
+    if [ -e ${lib.escapeShellArg cfg.webClientIdFile} ] && [ -e ${lib.escapeShellArg cfg.webClientSecretFile} ]; then
+      install -m 0400 ${lib.escapeShellArg cfg.webClientIdFile} ${webDir}/web-client-id
+      install -m 0400 ${lib.escapeShellArg cfg.webClientSecretFile} ${webDir}/web-client-secret
+      chown --reference=${webDir} ${webDir}/web-client-id ${webDir}/web-client-secret
+    else
+      echo "<4>${cfg.webClientIdFile} and ${cfg.webClientSecretFile} are not both present; starting without user context" >&2
+    fi
+  '';
 
   args = [
     "--http"
@@ -83,6 +101,12 @@ let
   ++ lib.optionals (cfg.clientId != null) [
     "--client-id"
     cfg.clientId
+  ]
+  ++ lib.optionals userContext [
+    "--web-client-id-file"
+    "${webDir}/web-client-id"
+    "--web-client-secret-file"
+    "${webDir}/web-client-secret"
   ]
   ++ lib.optionals (cfg.oauthRedirectUrl != null) [
     "--oauth-redirect-url"
@@ -160,14 +184,18 @@ in
         (authorization code + refresh token grants), which turns on user context:
         script runs and ticket writes, which NinjaOne only accepts from a
         signed-in user, are sent with that user's token. Set together with
-        webClientSecretFile. Passed via systemd `LoadCredential`.
+        webClientSecretFile. Optional at runtime: if either file is missing
+        when the service starts, it runs without user context and logs a
+        warning, instead of failing. A root `ExecStartPre` copies both into the
+        service's 0700 runtime directory; never in the Nix store, argv or the
+        environment.
       '';
     };
     webClientSecretFile = mkOption {
       type = types.nullOr types.str;
       default = null;
       example = "/persist/secrets/ninjaone-web-client-secret";
-      description = "Runtime path to a file holding the Web app's client secret. Passed via systemd `LoadCredential`; never in the Nix store.";
+      description = "Runtime path to a file holding the Web app's client secret. Loaded like webClientIdFile: optional at runtime, never in the Nix store.";
     };
     oauthRedirectUrl = mkOption {
       type = types.nullOr types.str;
@@ -389,11 +417,10 @@ in
             "client-secret:${cfg.clientSecretFile}"
           ]
           ++ optional (cfg.clientIdFile != null) "client-id:${cfg.clientIdFile}"
-          ++ optional (cfg.bearerTokenFile != null) "http-auth-token:${cfg.bearerTokenFile}"
-          ++ lib.optionals userContext [
-            "web-client-id:${cfg.webClientIdFile}"
-            "web-client-secret:${cfg.webClientSecretFile}"
-          ];
+          ++ optional (cfg.bearerTokenFile != null) "http-auth-token:${cfg.bearerTokenFile}";
+          ExecStartPre = mkIf userContext "+${loadWebCredentials}";
+          RuntimeDirectory = mkIf userContext "ninjaone-mcp";
+          RuntimeDirectoryMode = mkIf userContext "0700";
           # The user's rotating refresh token; the server finds it via $STATE_DIRECTORY.
           StateDirectory = mkIf userContext "ninjaone-mcp";
           StateDirectoryMode = mkIf userContext "0700";
