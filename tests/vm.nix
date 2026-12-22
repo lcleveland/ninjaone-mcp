@@ -3,7 +3,8 @@
 # delivered by systemd and readable by nothing else, it appears in neither
 # argv nor the environment, and it still reaches the token endpoint. With
 # user context: one sign-in through /oauth/callback, script runs sent with the
-# user token, and the rotating refresh token surviving a restart.
+# user token, and the rotating refresh token surviving a restart. Then, with
+# the Web app files deleted, the unit still starts on the API client alone.
 #
 # Not covered: real NinjaOne payload shapes, token expiry, or how a narrowly
 # scoped API client behaves. Those need a live tenant.
@@ -177,6 +178,22 @@ let
     if MODE == "authorize":
         # Prints the sign-in URL; the test plays the browser.
         print(call("ninjaone_status", {"action": "authorize"})["authorize_url"])
+    elif MODE == "nouser":
+        # The Web app files are gone: reads still work, user context is off
+        # and a script run fails with the user_context_required hint.
+        status = call("ninjaone_status", {})
+        assert status["authenticated"] and status["api_reachable"], status
+        assert "user_context" not in status, status
+        _, called = post({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "ninjaone_script", "arguments": {
+                "action": "run", "id": 5, "confirm": "VM01",
+                "reason": "vm test", "body": {"type": "SCRIPT", "id": 171}}},
+        }, session)
+        result = called["result"]
+        text = json.dumps(result)
+        assert result.get("isError") and "user context" in text, called
+        print(f"ok: user context off, script run refused: {text}")
     elif MODE == "run":
         status = call("ninjaone_status", {})
         assert status["user_context"] == {"configured": True,
@@ -303,7 +320,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("the credentials are not readable by anything else"):
         creds = "/run/credentials/ninjaone-mcp.service"
-        for path in (creds, f"{creds}/client-secret", f"{creds}/http-auth-token", f"{creds}/web-client-secret"):
+        for path in (creds, f"{creds}/client-secret", f"{creds}/http-auth-token"):
             mode = machine.succeed(f"stat -L -c %a {path}").strip()
             assert mode[-1] == "0", f"{path} is mode {mode}: readable by other"
         machine.fail(f"runuser -u nobody -- cat {creds}/client-secret")
@@ -354,5 +371,21 @@ pkgs.testers.runNixOSTest {
         print(machine.succeed("mcp-probe run"))
         machine.succeed("grep -qxF 'refresh_token rt-1' /tmp/seen-grants")
         machine.succeed("grep -qxF 'Bearer user-access-2' /tmp/seen-user-bearers")
+
+    with subtest("the Web app files are copied for the service user only"):
+        for f in ("web-client-id", "web-client-secret"):
+            machine.succeed(f"test \"$(stat -c %a /run/ninjaone-mcp/{f})\" = 400")
+            machine.fail(f"runuser -u nobody -- cat /run/ninjaone-mcp/{f}")
+        machine.succeed("test \"$(stat -c %a /run/ninjaone-mcp)\" = 700")
+
+    with subtest("without the Web app files the service still starts, user context off"):
+        machine.succeed("rm /run/ninjaone-web-client-id /run/ninjaone-web-client-secret")
+        machine.succeed("systemctl restart ninjaone-mcp.service")
+        machine.wait_for_unit("ninjaone-mcp.service")
+        machine.wait_for_open_port(${toString mcpPort})
+        machine.succeed("test \"$(systemctl show -p NRestarts --value ninjaone-mcp.service)\" = 0")
+        machine.fail("test -e /run/ninjaone-mcp/web-client-secret")
+        print(machine.succeed("mcp-probe nouser"))
+        machine.succeed("journalctl -u ninjaone-mcp.service -b | grep -q 'user context is off'")
   '';
 }

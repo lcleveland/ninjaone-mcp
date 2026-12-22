@@ -169,6 +169,9 @@ func TestUserContextCredentials(t *testing.T) {
 			map[string]string{"CREDENTIALS_DIRECTORY": credDir}, "id-from-flag", "secret-from-flag", "/x/tok.json", ""},
 		{"systemd credentials, state directory", base, map[string]string{"CREDENTIALS_DIRECTORY": credDir, "STATE_DIRECTORY": "/var/lib/n:/other"},
 			"id-from-cred", "secret-from-cred", "/var/lib/n/user-token.json", ""},
+		{"both files missing: off, not fatal", append(base, "--web-client-id-file", "/nonexistent/id", "--web-client-secret-file", "/nonexistent/secret"),
+			map[string]string{"STATE_DIRECTORY": "/var/lib/n"}, "", "", "", ""},
+		{"one file missing is still fatal", append(base, "--web-client-id-file", flagID, "--web-client-secret-file", "/nonexistent/secret"), nil, "", "", "", "reading secret"},
 		{"only one set", append(base, "--web-client-id-file", flagID), nil, "", "", "", "both"},
 		{"no token path", append(base, "--web-client-id-file", flagID, "--web-client-secret-file", flagSecret), nil, "", "", "", "user-token-file"},
 	}

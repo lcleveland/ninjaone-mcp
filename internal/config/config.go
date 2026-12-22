@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/url"
@@ -196,7 +197,12 @@ func Parse(args []string, getenv func(string) string) (*Config, []string, error)
 		return nil, nil, err
 	}
 
-	if err := c.userContext(webIDFile, webSecretFile, credDir, getenv("STATE_DIRECTORY")); err != nil {
+	// Both Web app files named but neither there: not provisioned yet. Run on
+	// the API Services client alone rather than not at all (issue #33).
+	if webIDFile != "" && webSecretFile != "" && missing(webIDFile) && missing(webSecretFile) {
+		warnings = append(warnings, fmt.Sprintf("user context is off: the Web app credential files %s and %s do not exist; script runs and ticket writes will fail until they are provisioned and the server is restarted", webIDFile, webSecretFile))
+		c.UserTokenFile, c.OAuthRedirectURL = "", ""
+	} else if err := c.userContext(webIDFile, webSecretFile, credDir, getenv("STATE_DIRECTORY")); err != nil {
 		return nil, nil, err
 	}
 
@@ -326,6 +332,11 @@ func (c *Config) Enabled() []string {
 // GroupOn reports whether a tool group is on.
 func (c *Config) GroupOn(group string) bool {
 	return group == "core" || len(c.Groups) == 0 || slices.Contains(c.Groups, group)
+}
+
+func missing(path string) bool {
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func readSecret(path string) (string, error) {

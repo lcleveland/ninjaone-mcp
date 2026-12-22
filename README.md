@@ -66,7 +66,7 @@ Why capabilities rather than create/update/delete flags: every NinjaOne write ne
 | `--stdio` / `--http` | | stdio |
 | `--addr`, `--path` | | `127.0.0.1:8233`, `/mcp` |
 | `--http-auth-token-file` | `NINJAONE_MCP_HTTP_AUTH_TOKEN_FILE` | none (a non-loopback listener requires one) |
-| `--web-client-id-file`, `--web-client-secret-file` | `NINJAONE_WEB_CLIENT_ID_FILE`, `NINJAONE_WEB_CLIENT_SECRET_FILE` | the systemd credentials `web-client-id`, `web-client-secret`; [user context](#user-context-running-scripts-and-ticket-writes) is off without them |
+| `--web-client-id-file`, `--web-client-secret-file` | `NINJAONE_WEB_CLIENT_ID_FILE`, `NINJAONE_WEB_CLIENT_SECRET_FILE` | the systemd credentials `web-client-id`, `web-client-secret`; [user context](#user-context-running-scripts-and-ticket-writes) is off without them, or with a warning when both named files are missing |
 | `--user-token-file` | `NINJAONE_USER_TOKEN_FILE` | `$STATE_DIRECTORY/user-token.json` |
 | `--oauth-redirect-url` | `NINJAONE_OAUTH_REDIRECT_URL` | `http://<--addr>/oauth/callback` |
 | `--request-timeout`, `--log-level` | `NINJAONE_MCP_LOG_LEVEL` | `30s`, `info` |
@@ -103,7 +103,7 @@ NinjaOne accepts `script/run` only from a signed-in user, and answers an API Ser
    - Allowed grant types **Authorization code** and **Refresh token**
 
    Choose the platform and grant types on the Add form: the Edit view hides the platform and shows only Refresh token, so a mistake is hard to see later. Save, then copy the client ID and secret.
-2. **Store its ID and secret** next to the API Services ones, on every machine that runs the server, before the rebuild that turns this on (systemd won't start the service while a credential file is missing):
+2. **Store its ID and secret** next to the API Services ones, on every machine that runs the server. If they are missing when the service starts, it still starts on the API Services client alone, logs a warning, and user-context writes fail until you add them and restart the service:
    ```sh
    printf %s '<web client id>' | sudo install -m 0400 /dev/stdin /persist/secrets/ninjaone-web-client-id
    printf %s '<web client secret>' | sudo install -m 0400 /dev/stdin /persist/secrets/ninjaone-web-client-secret
@@ -118,7 +118,7 @@ NinjaOne accepts `script/run` only from a signed-in user, and answers an API Ser
    # On an ephemeral root, keep the refresh token across reboots:
    environment.persistence."/persist".directories = config.services.ninjaone-mcp.persistedPaths;
    ```
-   The module loads both with `LoadCredential` and gives the service a `StateDirectory` for the token. Without the module: `--web-client-id-file`, `--web-client-secret-file`, and `--user-token-file` unless systemd sets `STATE_DIRECTORY`. User context needs `--http`.
+   The module copies both, only if both exist, into the service's 0700 runtime directory with a root `ExecStartPre` (they never reach the Nix store, argv or the environment) and gives the service a `StateDirectory` for the token. Without the module: `--web-client-id-file`, `--web-client-secret-file`, and `--user-token-file` unless systemd sets `STATE_DIRECTORY`. User context needs `--http`.
 4. **Rebuild, then sign in once.** Ask the model to authorize NinjaOne, or call `ninjaone_status` with `action: authorize`. Open the link it returns in a browser on the server's machine (over SSH, forward port 8233), sign in as the user who should own the runs, and click Authorize. The page says "Authorized", and `ninjaone_status` then shows `user_context.authorized: true`. Each machine signs in once on its own.
 5. **Check.** Run a harmless, read-only library script on an online device, then read its output from `ninjaone_activity` (`data.message.params.output`). The run's `START_REQUESTED` activity names the signed-in user (`appUserName`). Reboot and run it again without signing in to confirm the token persisted.
 
@@ -160,7 +160,7 @@ Notes:
 ```
 
 The module:
-- passes secrets through systemd `LoadCredential`, so they never reach the Nix store, argv or the environment;
+- passes secrets through systemd `LoadCredential` (the optional Web app files through a root `ExecStartPre`), so they never reach the Nix store, argv or the environment;
 - with `webClientIdFile`, keeps the user's rotating refresh token in a `StateDirectory` (`persistedPaths`);
 - runs the service as a hardened DynamicUser (`systemd-analyze security` scores 1.1);
 - refuses a non-loopback listener without `bearerTokenFile`;
@@ -172,7 +172,7 @@ The module:
 | `region` / `baseUrl` | | exactly one |
 | `clientId` / `clientIdFile` | | exactly one |
 | `clientSecretFile` | | the secret file is a runtime path string, never a Nix path |
-| `webClientIdFile`, `webClientSecretFile` | none | both or neither; turns on [user context](#user-context-running-scripts-and-ticket-writes) and a `StateDirectory` |
+| `webClientIdFile`, `webClientSecretFile` | none | both or neither; turns on [user context](#user-context-running-scripts-and-ticket-writes) and a `StateDirectory`; missing files at runtime turn it off with a warning, not a failed unit |
 | `oauthRedirectUrl` | `http://<listenAddress>:<port>/oauth/callback` | must match the Web app |
 | `persistedPaths` | read-only | the state directory, for impermanence |
 | `scopes` | `[ ]` (all on the app) | `monitoring`, `management`, `control` |
