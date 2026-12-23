@@ -7,7 +7,10 @@ type Tool struct {
 	Group       string
 	Title       string
 	Description string // what it is; per-action help is appended
-	Views       []View
+	// WriteDescription replaces Description on <name>_write when
+	// Description speaks only of the reads.
+	WriteDescription string
+	Views            []View
 }
 
 // View is one action of a tool.

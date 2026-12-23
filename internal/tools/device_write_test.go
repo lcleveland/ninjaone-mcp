@@ -33,9 +33,9 @@ func TestConfirmMismatchSendsNothing(t *testing.T) {
 	var bodies []map[string]any
 	cs := session(t, allow("device-actions", "scripts", "device-admin"), fakeDevice(t, &writes, &bodies))
 	for _, c := range []struct{ tool, action string }{
-		{"ninjaone_device_action", "reboot_forced"},
-		{"ninjaone_device", "decommission"},
-		{"ninjaone_script", "run"},
+		{"ninjaone_device_action_write", "reboot_forced"},
+		{"ninjaone_device_write", "decommission"},
+		{"ninjaone_script_write", "run"},
 	} {
 		args := map[string]any{"action": c.action, "id": 5, "reason": "x", "confirm": "fs01"}
 		if c.action == "run" {
@@ -50,7 +50,7 @@ func TestConfirmMismatchSendsNothing(t *testing.T) {
 		t.Fatalf("writes sent despite failed confirm: %v", writes)
 	}
 
-	out, isErr, text := call(t, cs, "ninjaone_device_action", map[string]any{"action": "reboot_forced", "id": 5, "reason": "hung", "confirm": "FS01"})
+	out, isErr, text := call(t, cs, "ninjaone_device_action_write", map[string]any{"action": "reboot_forced", "id": 5, "reason": "hung", "confirm": "FS01"})
 	if isErr || len(writes) != 1 || writes[0] != "POST /v2/device/5/reboot/FORCED" {
 		t.Fatalf("confirmed reboot: %v %s %v", out, text, writes)
 	}
@@ -66,25 +66,22 @@ func TestConfirmMismatchSendsNothing(t *testing.T) {
 
 func TestEachCapabilityGatesOnlyItsOwn(t *testing.T) {
 	cs := session(t, allow("device-maintenance"), nil)
-	acts := actionsOf(t, cs, "ninjaone_device_action")
+	acts := actionsOf(t, cs, "ninjaone_device_action_write")
 	if !slices.Contains(acts, "maintenance_set") || slices.Contains(acts, "reboot") {
 		t.Errorf("device-maintenance only: %v", acts)
 	}
-	if a := actionsOf(t, cs, "ninjaone_alert"); !slices.Contains(a, "reset") {
+	if a := actionsOf(t, cs, "ninjaone_alert_write"); !slices.Contains(a, "reset") {
 		t.Errorf("alert reset missing: %v", a)
 	}
-	if a := actionsOf(t, cs, "ninjaone_script"); slices.Contains(a, "run") {
-		t.Errorf("scripts leaked: %v", a)
-	}
-	if a := actionsOf(t, cs, "ninjaone_device"); slices.Contains(a, "decommission") {
-		t.Errorf("device-admin leaked: %v", a)
+	if tl := toolNames(t, cs); tl["ninjaone_script_write"] != nil || tl["ninjaone_device_write"] != nil {
+		t.Error("scripts or device-admin leaked")
 	}
 
 	cs = session(t, nil, nil)
 	if a := actionsOf(t, cs, "ninjaone_script"); !slices.Equal(a, []string{"library", "scheduled_tasks", "options"}) {
 		t.Errorf("read-only script tool: %v", a)
 	}
-	if toolNames(t, cs)["ninjaone_device_action"] != nil {
+	if toolNames(t, cs)["ninjaone_device_action_write"] != nil {
 		t.Error("device action tool registered with no capability")
 	}
 }
@@ -93,12 +90,12 @@ func TestMaintenanceForwardsReasonAndRejectsLists(t *testing.T) {
 	var writes []string
 	var bodies []map[string]any
 	cs := session(t, allow("device-maintenance"), fakeDevice(t, &writes, &bodies))
-	_, isErr, text := call(t, cs, "ninjaone_device_action", map[string]any{"action": "maintenance_set", "id": 5, "reason": "patch window",
+	_, isErr, text := call(t, cs, "ninjaone_device_action_write", map[string]any{"action": "maintenance_set", "id": 5, "reason": "patch window",
 		"body": map[string]any{"disabledFeatures": []any{"ALERTS"}, "end": 1790900000}})
 	if isErr || bodies[0]["reasonMessage"] != "patch window" {
 		t.Errorf("maintenance: %s %v", text, bodies)
 	}
-	_, isErr, text = call(t, cs, "ninjaone_device_action", map[string]any{"action": "maintenance_set", "id": 5, "reason": "x",
+	_, isErr, text = call(t, cs, "ninjaone_device_action_write", map[string]any{"action": "maintenance_set", "id": 5, "reason": "x",
 		"body": []any{map[string]any{"end": 1}}})
 	if !isErr || !strings.Contains(text, "not a list") {
 		t.Errorf("list body: %s", text)
@@ -114,7 +111,7 @@ func TestUserContextRequiredHint(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 		jsonOK(w, `{"resultCode":"user_context_required"}`)
 	})
-	_, isErr, text := call(t, cs, "ninjaone_script", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "ACTION", "uid": "u"}})
+	_, isErr, text := call(t, cs, "ninjaone_script_write", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "ACTION", "uid": "u"}})
 	if !isErr || !strings.Contains(text, "signed-in NinjaOne user") || !strings.Contains(text, "user context") {
 		t.Errorf("text = %s", text)
 	}

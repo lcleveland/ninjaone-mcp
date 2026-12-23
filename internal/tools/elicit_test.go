@@ -27,15 +27,15 @@ func TestDisruptiveActionsAskTheUser(t *testing.T) {
 		sent       bool
 		asked      int
 	}{
-		{"declined", "ninjaone_device_action", reboot, func(n *int) *mcp.ClientOptions { return answering("decline", n) }, false, 1},
-		{"cancelled", "ninjaone_device_action", reboot, func(n *int) *mcp.ClientOptions { return answering("cancel", n) }, false, 1},
-		{"accepted", "ninjaone_device_action", reboot, func(n *int) *mcp.ClientOptions { return answering("accept", n) }, true, 1},
-		{"no elicitation: old behaviour", "ninjaone_device_action", reboot, nil, true, 0},
+		{"declined", "ninjaone_device_action_write", reboot, func(n *int) *mcp.ClientOptions { return answering("decline", n) }, false, 1},
+		{"cancelled", "ninjaone_device_action_write", reboot, func(n *int) *mcp.ClientOptions { return answering("cancel", n) }, false, 1},
+		{"accepted", "ninjaone_device_action_write", reboot, func(n *int) *mcp.ClientOptions { return answering("accept", n) }, true, 1},
+		{"no elicitation: old behaviour", "ninjaone_device_action_write", reboot, nil, true, 0},
 		// The generic tool must not be a way around the prompt.
-		{"generic declined", "ninjaone_api", genericReboot, func(n *int) *mcp.ClientOptions { return answering("decline", n) }, false, 1},
-		{"generic accepted", "ninjaone_api", genericReboot, func(n *int) *mcp.ClientOptions { return answering("accept", n) }, true, 1},
+		{"generic declined", "ninjaone_api_write", genericReboot, func(n *int) *mcp.ClientOptions { return answering("decline", n) }, false, 1},
+		{"generic accepted", "ninjaone_api_write", genericReboot, func(n *int) *mcp.ClientOptions { return answering("accept", n) }, true, 1},
 		// A patch scan is not destructive: no prompt, on either tool.
-		{"generic scan", "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/device/5/patch/os/scan", "reason": "r"},
+		{"generic scan", "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/device/5/patch/os/scan", "reason": "r"},
 			func(n *int) *mcp.ClientOptions { return answering("decline", n) }, true, 0},
 	} {
 		var writes []string
@@ -68,7 +68,7 @@ func TestApprovalIsBoundToTheExactCallAndSingleUse(t *testing.T) {
 	args := map[string]any{"action": "reboot", "id": 5, "reason": "r"}
 	do := func(args map[string]any, resp mcp.InputResponseMap, state string) *mcp.CallToolResult {
 		t.Helper()
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "ninjaone_device_action", Arguments: args, InputResponses: resp, RequestState: state})
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "ninjaone_device_action_write", Arguments: args, InputResponses: resp, RequestState: state})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -179,12 +179,26 @@ type APIInput struct {
 	Confirm string         `json:"confirm,omitempty" jsonschema:"forced reboot, decommission and script run: the device's display name, exactly"`
 }
 
-func registerGeneric(s *mcp.Server, d Deps) error {
+// registerGeneric adds ninjaone_api (GET) and, when any capability is on,
+// ninjaone_api_write (every other method). It returns how many it added.
+func registerGeneric(s *mcp.Server, d Deps) (int, error) {
 	rs := routes()
-	methods := []string{http.MethodGet, http.MethodPost}
-	if len(d.Config.Enabled()) > 0 {
-		methods = append(methods, http.MethodPut, http.MethodPatch, http.MethodDelete)
+	read := "Call any NinjaOne API v2 endpoint without a dedicated tool. Prefer the ninjaone_* tools when one fits: they page, trim and convert timestamps; this returns raw JSON (timestamps in epoch seconds), capped in size."
+	if err := addGeneric(s, d, rs, "ninjaone_api", "NinjaOne API (generic)", read+" GET only.", []string{http.MethodGet}); err != nil {
+		return 0, err
 	}
+	on := d.Config.Enabled()
+	if len(on) == 0 {
+		return 1, nil
+	}
+	write := "Call a NinjaOne API v2 write endpoint (POST/PUT/PATCH/DELETE) without a dedicated tool. Prefer the ninjaone_*_write tools when one fits; this returns raw JSON, capped in size.\n\n" +
+		"POST is also allowed for reads NinjaOne serves over POST (ticket board runs). " +
+		"Writes are allowed only on routes belonging to an enabled capability (" + strings.Join(on, ", ") + ") and require reason; tenant administration (policies, users, roles, webhooks, installers, billing, custom-field definitions) is never allowed."
+	return 2, addGeneric(s, d, rs, "ninjaone_api_write", "NinjaOne API writes (generic)", write,
+		[]string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete})
+}
+
+func addGeneric(s *mcp.Server, d Deps, rs []route, name, title, desc string, methods []string) error {
 	schema, err := jsonschema.For[APIInput](nil)
 	if err != nil {
 		return err
@@ -194,26 +208,32 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 		schema.Properties["method"].Enum[i] = m
 	}
 	schema.Required = []string{"method", "path"}
-
-	desc := "Call any NinjaOne API v2 endpoint without a dedicated tool. Prefer the ninjaone_* tools when one fits: they page, trim and convert timestamps; this returns raw JSON (timestamps in epoch seconds), capped in size.\n\n" +
-		"GET is always allowed. POST is allowed for reads NinjaOne serves over POST (ticket board runs). "
-	if on := d.Config.Enabled(); len(on) > 0 {
-		desc += "Writes are allowed only on routes belonging to an enabled capability (" + strings.Join(on, ", ") + ") and require reason; tenant administration (policies, users, roles, webhooks, installers, billing, custom-field definitions) is never allowed."
-	} else {
-		desc += "Writes are disabled by the operator."
+	writes := !slices.Contains(methods, http.MethodGet)
+	if !writes {
+		delete(schema.Properties, "body")
+		delete(schema.Properties, "reason")
+		delete(schema.Properties, "confirm")
 	}
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "ninjaone_api",
-		Title:       "NinjaOne API (generic)",
+		Name:        name,
+		Title:       title,
 		Description: desc,
 		InputSchema: schema,
 		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint:    len(d.Config.Enabled()) == 0,
-			DestructiveHint: new(len(d.Config.Enabled()) > 0),
+			ReadOnlyHint:    !writes,
+			DestructiveHint: new(writes),
 			OpenWorldHint:   new(true),
 		},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
+		// The handler, not just the schema enum, keeps each tool to its methods.
+		if !slices.Contains(methods, strings.ToUpper(in.Method)) {
+			other := "ninjaone_api_write for other methods"
+			if writes {
+				other = "ninjaone_api for GET"
+			}
+			return nil, nil, fmt.Errorf("%s takes %s; use %s", name, strings.Join(methods, ", "), other)
+		}
 		out, err := d.generic(withSession(ctx, req), rs, in)
 		if res, ok := approvalResult(err); ok {
 			return res, nil, nil
@@ -266,7 +286,7 @@ func (d Deps) generic(ctx context.Context, rs []route, in APIInput) (any, error)
 		wi.ID = strings.Split(path, "/")[3]
 	}
 	delete(wi.Query, "showSecureValues")
-	return d.write(ctx, "ninjaone_api", v, wi)
+	return d.write(ctx, "ninjaone_api_write", v, wi)
 }
 
 func (d Deps) raw(ctx context.Context, method, path string, q map[string][]string, body any) (any, error) {
@@ -299,7 +319,7 @@ func apiPath(p string) (string, error) {
 }
 
 // userRoute reports whether a first-class view on this route needs the user
-// token, so ninjaone_api cannot send it with the app's instead.
+// token, so ninjaone_api_write cannot send it with the app's instead.
 func userRoute(method, pattern string) bool {
 	for _, t := range Tools() {
 		for _, v := range t.Views {

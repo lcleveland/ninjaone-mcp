@@ -131,6 +131,7 @@ var readTools = []Tool{
 	{Name: "ninjaone_ticket", Group: "ticketing", Title: "NinjaOne tickets",
 		Description: "NinjaOne ticketing. Freshservice is the ticket system of record here; use these only when asked about NinjaOne tickets specifically. " +
 			"There is no plain ticket list: list boards, then board_run one.",
+		WriteDescription: "Create, update and comment on NinjaOne tickets. Freshservice is the ticket system of record here; use these only when asked about NinjaOne tickets specifically.",
 		Views: []View{
 			{Action: "get", Help: "one ticket (id), including its version.", Path: "/v2/ticketing/ticket/{id}", Single: true},
 			{Action: "log_entries", Help: "comments and history of ticket id; query type.", Path: "/v2/ticketing/ticket/{id}/log-entry", Paging: Anchor,

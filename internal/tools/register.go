@@ -22,14 +22,16 @@ func Register(s *mcp.Server, d Deps) int {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	registerStatus(s, d)
-	must("ninjaone_api", registerGeneric(s, d))
-	n := 2
+	n, err := registerGeneric(s, d)
+	must("ninjaone_api", err)
+	n++ // ninjaone_status
 	for _, t := range Tools() {
-		if !d.Config.GroupOn(t.Group) || len(d.views(t)) == 0 {
+		if !d.Config.GroupOn(t.Group) {
 			continue
 		}
-		must(t.Name, registerTool(s, d, t))
-		n++
+		k, err := registerTool(s, d, t)
+		must(t.Name, err)
+		n += k
 	}
 	return n
 }

@@ -40,16 +40,16 @@ func TestUserContextWritesUseTheUserToken(t *testing.T) {
 	cs := session(t, userAllow(t, true, "scripts", "tickets", "device-actions"), bearers(&seen))
 
 	run := map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}}
-	if _, isErr, text := call(t, cs, "ninjaone_script", run); isErr {
+	if _, isErr, text := call(t, cs, "ninjaone_script_write", run); isErr {
 		t.Fatal(text)
 	}
-	if _, isErr, text := call(t, cs, "ninjaone_ticket", map[string]any{"action": "create", "reason": "x", "body": map[string]any{"subject": "s"}}); isErr {
+	if _, isErr, text := call(t, cs, "ninjaone_ticket_write", map[string]any{"action": "create", "reason": "x", "body": map[string]any{"subject": "s"}}); isErr {
 		t.Fatal(text)
 	}
-	if _, isErr, text := call(t, cs, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/device/5/script/run", "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}}); isErr {
+	if _, isErr, text := call(t, cs, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/device/5/script/run", "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}}); isErr {
 		t.Fatal(text)
 	}
-	if _, isErr, text := call(t, cs, "ninjaone_device_action", map[string]any{"action": "reboot", "id": 5, "reason": "x"}); isErr {
+	if _, isErr, text := call(t, cs, "ninjaone_device_action_write", map[string]any{"action": "reboot", "id": 5, "reason": "x"}); isErr {
 		t.Fatal(text)
 	}
 
@@ -78,7 +78,7 @@ func TestUserContextWritesUseTheUserToken(t *testing.T) {
 func TestUserContextNotAuthorizedSendsNothing(t *testing.T) {
 	var seen []string
 	cs := session(t, userAllow(t, false, "scripts"), bearers(&seen))
-	_, isErr, text := call(t, cs, "ninjaone_script", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}})
+	_, isErr, text := call(t, cs, "ninjaone_script_write", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}})
 	if !isErr || !strings.Contains(text, "action authorize") {
 		t.Errorf("err=%v %s", isErr, text)
 	}
@@ -92,7 +92,7 @@ func TestUserContextNotAuthorizedSendsNothing(t *testing.T) {
 func TestUserContextOffKeepsTheAppToken(t *testing.T) {
 	var seen []string
 	cs := session(t, allow("scripts"), bearers(&seen))
-	if _, isErr, text := call(t, cs, "ninjaone_script", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}}); isErr {
+	if _, isErr, text := call(t, cs, "ninjaone_script_write", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}}); isErr {
 		t.Fatal(text)
 	}
 	if !slices.Contains(seen, "POST /v2/device/5/script/run Bearer tok") {
@@ -103,7 +103,7 @@ func TestUserContextOffKeepsTheAppToken(t *testing.T) {
 func TestUserContextConfirmMismatchSendsNothing(t *testing.T) {
 	var seen []string
 	cs := session(t, userAllow(t, true, "scripts"), bearers(&seen))
-	_, isErr, text := call(t, cs, "ninjaone_script", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "NOT-FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}})
+	_, isErr, text := call(t, cs, "ninjaone_script_write", map[string]any{"action": "run", "id": 5, "reason": "x", "confirm": "NOT-FS01", "body": map[string]any{"type": "SCRIPT", "id": 171}})
 	if !isErr || !strings.Contains(text, "confirm") {
 		t.Errorf("err=%v %s", isErr, text)
 	}

@@ -34,7 +34,8 @@ var deviceWriteTools = []Tool{
 				Path: "/v2/backup/bandwidth-throttle", Capability: "device-actions", Body: true, Require: []string{"deviceId"}},
 		}},
 	{Name: "ninjaone_script", Group: "inventory", Title: "Scripts",
-		Description: "The NinjaOne automation library and scheduled tasks, and running a library script or built-in action on one device. Running executes code on the machine, often as SYSTEM: confirm with the user first.",
+		Description:      "The NinjaOne automation library and scheduled tasks, and what can run on a device.",
+		WriteDescription: "Run a library script or built-in action on one device. Running executes code on the machine, often as SYSTEM: confirm with the user first.",
 		Views: []View{
 			{Action: "library", Help: "every automation script in the library (id, name, language, OS); query lang. Not paged: narrow with lang or fields.", Path: "/v2/automation/scripts",
 				Brief: []string{"id", "name", "description", "language", "operatingSystems", "active"}},

@@ -61,12 +61,17 @@ func TestGenericNeverExposedEvenWithEverything(t *testing.T) {
 		if c[0] == "GET" {
 			body = nil
 		}
-		_, isErr, text := call(t, cs, "ninjaone_api", map[string]any{"method": c[0], "path": c[1], "reason": "x", "body": body})
+		args := map[string]any{"method": c[0], "path": c[1], "reason": "x", "body": body}
+		tool := "ninjaone_api_write"
+		if c[0] == "GET" {
+			tool, args = "ninjaone_api", map[string]any{"method": c[0], "path": c[1]}
+		}
+		_, isErr, text := call(t, cs, tool, args)
 		if !isErr || !strings.Contains(text, "never exposes") {
 			t.Errorf("%s %s: %v %s", c[0], c[1], isErr, text)
 		}
 	}
-	_, isErr, text := call(t, cs, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/device/1/reboot/SOFT", "reason": "x"})
+	_, isErr, text := call(t, cs, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/device/1/reboot/SOFT", "reason": "x"})
 	if !isErr || !strings.Contains(text, "not a known") {
 		t.Errorf("unknown route: %s", text)
 	}
@@ -97,25 +102,33 @@ func TestGenericGatesAndSharesWritePath(t *testing.T) {
 	if isErr || len(out["results"].([]any)) != 1 {
 		t.Errorf("GET: %v", out)
 	}
-	if _, isErr, _ := call(t, off, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/ticketing/trigger/board/1/run", "body": map[string]any{}}); isErr {
+	if tl := toolNames(t, off); !tl["ninjaone_api"].Annotations.ReadOnlyHint || tl["ninjaone_api_write"] != nil {
+		t.Error("generic write tool registered, or read tool not read-only, with no capabilities")
+	}
+	if _, isErr, _ := call(t, off, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/ticketing/trigger/board/1/run"}); !isErr {
+		t.Error("read tool took POST")
+	}
+
+	some := session(t, allow("device-actions"), h)
+	if _, isErr, _ := call(t, some, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/ticketing/trigger/board/1/run", "body": map[string]any{}}); isErr {
 		t.Error("board run refused as a write")
 	}
-	_, isErr, text := call(t, off, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/tag", "reason": "x", "body": map[string]any{}})
+	_, isErr, text := call(t, some, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/tag", "reason": "x", "body": map[string]any{}})
 	if !isErr || !strings.Contains(text, "documentation capability") {
 		t.Errorf("disabled capability: %s", text)
 	}
-	if m := toolNames(t, off)["ninjaone_api"]; !m.Annotations.ReadOnlyHint {
-		t.Error("generic tool not read-only with no capabilities")
+	if _, isErr, text := call(t, some, "ninjaone_api_write", map[string]any{"method": "GET", "path": "/v2/device/5/volumes"}); !isErr {
+		t.Errorf("write tool took GET: %s", text)
 	}
 
 	on := session(t, allow("documentation", "device-actions"), h)
-	if _, isErr, text := call(t, on, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/tag", "body": map[string]any{}}); !isErr || !strings.Contains(text, "reason") {
+	if _, isErr, text := call(t, on, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/tag", "body": map[string]any{}}); !isErr || !strings.Contains(text, "reason") {
 		t.Errorf("no reason: %s", text)
 	}
-	if _, isErr, text := call(t, on, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/tag", "reason": "tagging", "body": map[string]any{"name": "x"}}); isErr {
+	if _, isErr, text := call(t, on, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/tag", "reason": "tagging", "body": map[string]any{"name": "x"}}); isErr {
 		t.Errorf("allowed write: %s", text)
 	}
-	_, isErr, text = call(t, on, "ninjaone_api", map[string]any{"method": "POST", "path": "/v2/device/5/reboot/FORCED", "reason": "x", "confirm": "nope"})
+	_, isErr, text = call(t, on, "ninjaone_api_write", map[string]any{"method": "POST", "path": "/v2/device/5/reboot/FORCED", "reason": "x", "confirm": "nope"})
 	if !isErr || !strings.Contains(text, "FS01") {
 		t.Errorf("forced reboot without confirm: %s", text)
 	}

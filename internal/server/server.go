@@ -29,7 +29,7 @@ func instructions(cfg *config.Config) string {
 	if len(on) == 0 {
 		return s + "This server is read-only: every write capability is disabled by the operator. Do not suggest workarounds; ask the user to change the server configuration if a write is needed."
 	}
-	return s + "Enabled write capabilities: " + strings.Join(on, ", ") + ". Every write needs a reason, which is audit-logged. " +
+	return s + "Enabled write capabilities: " + strings.Join(on, ", ") + ". Writes are on the *_write tools; every write needs a reason, which is audit-logged. " +
 		"Device actions (reboot, scripts, patch apply) are dispatched to the agent and are not confirmed when the call returns; check ninjaone_activity for the outcome, and never repeat an action just because it was not yet confirmed. " +
 		"NinjaOne has no undo: confirm with the user before anything disruptive."
 }

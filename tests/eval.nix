@@ -130,6 +130,29 @@ in
         refute "/run/secrets/bearer" cmd
       '';
 
+  module-claude-code =
+    let
+      on = evalModule (base {
+        claudeCode.serverName = "n1";
+      });
+      off = evalModule (base {
+        claudeCode.permissions = false;
+      });
+      file = "claude-code/managed-settings.d/ninjaone-mcp.json";
+      want = {
+        permissions = {
+          allow = [ "mcp__n1__*" ];
+          ask = [ "mcp__n1__*_write" ];
+        };
+      };
+    in
+    assert
+      builtins.fromJSON on.environment.etc.${file}.text == want
+      || throw "claude-code: ${on.environment.etc.${file}.text}";
+    assert
+      !(off.environment.etc ? ${file}) || throw "claude-code: drop-in installed with permissions = false";
+    pkgs.runCommand "ninjaone-mcp-claude-code" { } "touch $out";
+
   module-scripts-warn = warns "scripts-warn" { allowScripts = true; } "allowScripts is true";
   module-admin-warn = warns "admin-warn" { allowDeviceAdmin = true; } "allowDeviceAdmin is true";
 

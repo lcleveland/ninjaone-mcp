@@ -186,7 +186,7 @@ let
         assert "user_context" not in status, status
         _, called = post({
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": {"name": "ninjaone_script", "arguments": {
+            "params": {"name": "ninjaone_script_write", "arguments": {
                 "action": "run", "id": 5, "confirm": "VM01",
                 "reason": "vm test", "body": {"type": "SCRIPT", "id": 171}}},
         }, session)
@@ -198,7 +198,7 @@ let
         status = call("ninjaone_status", {})
         assert status["user_context"] == {"configured": True,
                                           "authorized": True}, status
-        out = call("ninjaone_script", {
+        out = call("ninjaone_script_write", {
             "action": "run", "id": 5, "confirm": "VM01",
             "reason": "vm test", "body": {"type": "SCRIPT", "id": 171},
         })
@@ -212,7 +212,8 @@ let
         # Only the scripts capability is enabled: it alone may write.
         writable = {t["name"] for t in tools
                     if not t.get("annotations", {}).get("readOnlyHint")}
-        assert writable == {"ninjaone_script", "ninjaone_api"}, writable
+        want = {"ninjaone_script_write", "ninjaone_api_write"}
+        assert writable == want, writable
 
         status = call("ninjaone_status", {})
         assert status["authenticated"] and status["api_reachable"], status
@@ -361,6 +362,11 @@ pkgs.testers.runNixOSTest {
         assert found is not None, f"could not read an exposure score from: {out}"
         assert float(found.group(1)) < 3.0, f"unit exposure score regressed: {out}"
         machine.fail(f"nsenter --mount --target {pid} -- test -w /etc")
+
+    with subtest("Claude Code asks before every _write tool by default"):
+        import json
+        got = json.loads(machine.succeed("cat /etc/claude-code/managed-settings.d/ninjaone-mcp.json"))
+        assert got == {"permissions": {"allow": ["mcp__ninjaone__*"], "ask": ["mcp__ninjaone__*_write"]}}, got
 
     with subtest("it survives a restart"):
         machine.succeed("systemctl restart ninjaone-mcp.service")

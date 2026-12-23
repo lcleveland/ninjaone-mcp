@@ -39,20 +39,23 @@ func actionsOf(t *testing.T, cs sessionT, tool string) []string {
 
 func TestCapabilityGatesSchema(t *testing.T) {
 	off := session(t, nil, nil)
-	if a := actionsOf(t, off, "ninjaone_ticket"); slices.Contains(a, "create") || slices.Contains(a, "comment") {
-		t.Errorf("tickets off but schema has %v", a)
+	if toolNames(t, off)["ninjaone_ticket_write"] != nil {
+		t.Error("tickets off but ninjaone_ticket_write registered")
 	}
 	on := session(t, allow("tickets"), nil)
-	a := actionsOf(t, on, "ninjaone_ticket")
-	if !slices.Contains(a, "create") || !slices.Contains(a, "update") || !slices.Contains(a, "comment") {
-		t.Errorf("tickets on but schema has %v", a)
+	a := actionsOf(t, on, "ninjaone_ticket_write")
+	if !slices.Equal(a, []string{"create", "update", "comment"}) {
+		t.Errorf("tickets on but write schema has %v", a)
 	}
-	if toolNames(t, on)["ninjaone_ticket"].Annotations.ReadOnlyHint {
-		t.Error("tool with writes is still marked read-only")
+	if a := actionsOf(t, on, "ninjaone_ticket"); slices.Contains(a, "create") {
+		t.Errorf("read tool has writes: %v", a)
+	}
+	if tl := toolNames(t, on); tl["ninjaone_ticket_write"].Annotations.ReadOnlyHint || !tl["ninjaone_ticket"].Annotations.ReadOnlyHint {
+		t.Error("read/write split mis-annotated")
 	}
 	// Only its own capability: custom field writes stay hidden.
-	if a := actionsOf(t, on, "ninjaone_custom_field"); slices.Contains(a, "set_device") {
-		t.Errorf("custom-fields leaked: %v", a)
+	if toolNames(t, on)["ninjaone_custom_field_write"] != nil {
+		t.Error("custom-fields leaked")
 	}
 	// Called anyway, a hidden action is refused.
 	_, isErr, text := call(t, off, "ninjaone_ticket", map[string]any{"action": "create", "body": map[string]any{}, "reason": "x"})
@@ -79,12 +82,12 @@ func TestReasonBulkRequireAndAudit(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 
-	_, isErr, text := call(t, cs, "ninjaone_custom_field", map[string]any{"action": "set_device", "id": 4, "body": map[string]any{"owner": "ops"}})
+	_, isErr, text := call(t, cs, "ninjaone_custom_field_write", map[string]any{"action": "set_device", "id": 4, "body": map[string]any{"owner": "ops"}})
 	if !isErr || !strings.Contains(text, "reason is required") {
 		t.Errorf("no reason: %s", text)
 	}
 
-	out, isErr, text := call(t, cs, "ninjaone_custom_field", map[string]any{"action": "set_device", "id": 4, "body": map[string]any{"owner": "ops"}, "reason": "ticket 123"})
+	out, isErr, text := call(t, cs, "ninjaone_custom_field_write", map[string]any{"action": "set_device", "id": 4, "body": map[string]any{"owner": "ops"}, "reason": "ticket 123"})
 	if isErr || out["request_id"] != "req-77" || got[len(got)-1] != "PATCH /v2/device/4/custom-fields" {
 		t.Fatalf("set_device: %v %s %v", out, text, got)
 	}
@@ -96,16 +99,16 @@ func TestReasonBulkRequireAndAudit(t *testing.T) {
 	for i := range ids {
 		ids[i] = i
 	}
-	_, isErr, text = call(t, cs, "ninjaone_document", map[string]any{"action": "archive", "body": ids, "reason": "cleanup"})
+	_, isErr, text = call(t, cs, "ninjaone_document_write", map[string]any{"action": "archive", "body": ids, "reason": "cleanup"})
 	if !isErr || !strings.Contains(text, "exceeds the limit of 50") {
 		t.Errorf("bulk cap: %s", text)
 	}
-	_, isErr, text = call(t, cs, "ninjaone_custom_field", map[string]any{"action": "set_device", "id": 4, "body": []any{map[string]any{}}, "reason": "x"})
+	_, isErr, text = call(t, cs, "ninjaone_custom_field_write", map[string]any{"action": "set_device", "id": 4, "body": []any{map[string]any{}}, "reason": "x"})
 	if !isErr || !strings.Contains(text, "not a list") {
 		t.Errorf("list to single-record write: %s", text)
 	}
 
-	_, isErr, text = call(t, cs, "ninjaone_ticket", map[string]any{"action": "update", "id": 9, "body": map[string]any{"status": "OPEN"}, "reason": "x"})
+	_, isErr, text = call(t, cs, "ninjaone_ticket_write", map[string]any{"action": "update", "id": 9, "body": map[string]any{"status": "OPEN"}, "reason": "x"})
 	if !isErr || !strings.Contains(text, "needs version") {
 		t.Errorf("update without version: %s", text)
 	}
@@ -120,7 +123,7 @@ func TestCommentIsMultipart(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	_, isErr, text := call(t, cs, "ninjaone_ticket", map[string]any{"action": "comment", "id": 9, "body": map[string]any{"public": false, "body": "checked"}, "reason": "triage"})
+	_, isErr, text := call(t, cs, "ninjaone_ticket_write", map[string]any{"action": "comment", "id": 9, "body": map[string]any{"public": false, "body": "checked"}, "reason": "triage"})
 	if isErr || !strings.HasPrefix(ct, "multipart/form-data") || !strings.Contains(part, `"body":"checked"`) {
 		t.Errorf("comment: %s ct=%s part=%s", text, ct, part)
 	}
@@ -160,15 +163,52 @@ func TestTagActions(t *testing.T) {
 	if item := out["results"].([]any)[0].(map[string]any); isErr || item["name"] != "Kiosk" || item["createdBy"] != nil {
 		t.Fatalf("list: %s %v", text, out)
 	}
-	call(t, cs, "ninjaone_tag", map[string]any{"action": "set_device", "id": 8, "body": map[string]any{"tagIds": []int{4}}, "reason": "r"})
-	call(t, cs, "ninjaone_tag", map[string]any{"action": "delete", "id": 4, "reason": "r"})
+	call(t, cs, "ninjaone_tag_write", map[string]any{"action": "set_device", "id": 8, "body": map[string]any{"tagIds": []int{4}}, "reason": "r"})
+	call(t, cs, "ninjaone_tag_write", map[string]any{"action": "delete", "id": 4, "reason": "r"})
 	if got[1] != `PUT /v2/tag/device/8 {"tagIds":[4]}` || got[2] != "DELETE /v2/tag/4 " {
 		t.Errorf("writes: %q", got)
 	}
-	if _, isErr, text = call(t, cs, "ninjaone_tag", map[string]any{"action": "merge", "body": map[string]any{"tagIds": []int{1, 2}}, "reason": "r"}); !isErr || !strings.Contains(text, "mergeMethod") {
+	if _, isErr, text = call(t, cs, "ninjaone_tag_write", map[string]any{"action": "merge", "body": map[string]any{"tagIds": []int{1, 2}}, "reason": "r"}); !isErr || !strings.Contains(text, "mergeMethod") {
 		t.Errorf("merge without mergeMethod: %s", text)
 	}
 	if a := actionsOf(t, session(t, nil, nil), "ninjaone_tag"); !slices.Equal(a, []string{"list"}) {
 		t.Errorf("read-only tag tool: %v", a)
+	}
+}
+
+// Clients allow every tool and ask before *_write ones, so with every
+// capability on, a tool that can write must end in _write and every other
+// tool must be read-only.
+func TestOnlyWriteToolsCanWrite(t *testing.T) {
+	cs := session(t, allow(config.Capabilities...), nil)
+	writers := map[string]bool{"ninjaone_api_write": true}
+	for _, tl := range Tools() {
+		if slices.ContainsFunc(tl.Views, View.write) {
+			writers[tl.Name+"_write"] = true
+		}
+	}
+	tools := toolNames(t, cs)
+	for name, tl := range tools {
+		isWrite := strings.HasSuffix(name, "_write")
+		if !isWrite && !tl.Annotations.ReadOnlyHint {
+			t.Errorf("%s is not read-only but does not end in _write", name)
+		}
+		if isWrite && (tl.Annotations.ReadOnlyHint || !writers[name]) {
+			t.Errorf("%s ends in _write but has no write action", name)
+		}
+	}
+	for name := range writers {
+		if tools[name] == nil {
+			t.Errorf("%s not registered with every capability on", name)
+		}
+	}
+	for _, tl := range Tools() {
+		if a := tools[tl.Name]; a != nil {
+			for _, v := range tl.Views {
+				if v.write() && slices.Contains(actionsOf(t, cs, tl.Name), v.Action) {
+					t.Errorf("%s offers write action %s", tl.Name, v.Action)
+				}
+			}
+		}
 	}
 }

@@ -8,15 +8,15 @@ The server is read-only by default. Writes are turned on per **capability** (tic
 
 | Group | Tools |
 |---|---|
-| core (always on) | `ninjaone_status` (auth, scopes and reachability probe), `ninjaone_api` (any `/v2/` path, capability-gated) |
-| inventory | `ninjaone_organization`, `ninjaone_location`, `ninjaone_device` (list, list_detailed, search, get with console link, dashboard_url, ITAM relationships), `ninjaone_device_detail` (disks, volumes, software, services, geolocation history, ...), `ninjaone_report` (fleet-wide `/v2/queries/*`), `ninjaone_lookup` (policies and their conditions, device roles, groups, ITAM asset relationships and types), `ninjaone_tag` (asset tags; set, merge, delete with `--allow-documentation`), `ninjaone_software_license` (seats and assignments; writes with `--allow-device-admin`), `ninjaone_user`, `ninjaone_script` (automation library, scheduled tasks, per-device options; run with `--allow-scripts`), and with a capability enabled `ninjaone_device_action` |
+| core (always on) | `ninjaone_status` (auth, scopes and reachability probe), `ninjaone_api` (GET any `/v2/` path), `ninjaone_api_write` (other methods, capability-gated) |
+| inventory | `ninjaone_organization`, `ninjaone_location`, `ninjaone_device` (list, list_detailed, search, get with console link, dashboard_url, ITAM relationships), `ninjaone_device_detail` (disks, volumes, software, services, geolocation history, ...), `ninjaone_report` (fleet-wide `/v2/queries/*`), `ninjaone_lookup` (policies and their conditions, device roles, groups, ITAM asset relationships and types), `ninjaone_tag` (asset tags), `ninjaone_software_license` (seats and assignments), `ninjaone_user`, `ninjaone_script` (automation library, scheduled tasks, per-device options), and with a capability enabled `ninjaone_device_action_write` |
 | alerts | `ninjaone_alert`, `ninjaone_activity` (activity log and running jobs) |
 | patching | `ninjaone_patch` (OS and software; pending and installs; per device or fleet) |
 | docs | `ninjaone_custom_field` (incl. detailed fleet reports), `ninjaone_document` (incl. checklists, checklist templates, related items), `ninjaone_kb_article` |
 | ticketing | `ninjaone_ticket` (get, boards, board_run, log entries, lookups) |
 | backup | `ninjaone_backup` (jobs, integrity-check jobs, usage) |
 
-Every tool takes an `action`. Lists:
+Every tool takes an `action`. A tool's writes live on a separate `<tool>_write` tool (`ninjaone_ticket_write`, `ninjaone_script_write` run, `ninjaone_tag_write` merge, ...), registered only when one of its capabilities is enabled. Every tool not ending in `_write` is read-only, so a client can allow `mcp__ninjaone__*` and ask before `mcp__ninjaone__*_write` (the NixOS module installs exactly that for Claude Code). Lists:
 - return a brief field set unless you pass `fields`;
 - cap results at 200 items and 60 KiB, adding a `_truncation` note when they have to cut;
 - return `next_cursor` when there is more. Pass it back as `cursor`. It hides NinjaOne's six different paging schemes.
@@ -25,7 +25,7 @@ Timestamps come back as RFC 3339 UTC. Device filters (`df`) support AND but not 
 
 ## Write capabilities
 
-All are off by default. A disabled capability's actions are removed from the tool schemas and also refused by the handler.
+All are off by default. A disabled capability's actions are removed from the `_write` tool schemas (the tool itself disappears when none is left) and also refused by the handler.
 
 | Flag | Unlocks |
 |---|---|
@@ -45,10 +45,10 @@ Why capabilities rather than create/update/delete flags: every NinjaOne write ne
 - Every write requires `reason`. It goes to NinjaOne where the API takes one (reboot reason, maintenance message) and always to the audit log, with `x-nj-request-id`.
 - Device actions and scripts take exactly one device per call. Record writes (documents, KB articles) may batch up to `--max-bulk` (50).
 - Forced reboot, decommission and script run need `confirm` equal to the device's display name. A mismatch fails before anything is sent.
-- Disruptive device actions (reboots, script runs, patch installs, service control, policy-override resets, decommission) also ask **you** to approve them through the client's elicitation prompt, when the client supports elicitation. Decline or cancel and nothing is sent. Clients without elicitation keep the reason and `confirm` checks only. `ninjaone_api` writes to the same routes ask too. An approval covers only the exact call it was given for (same tool and arguments, including reason), is single-use and expires after 10 minutes.
+- Disruptive device actions (reboots, script runs, patch installs, service control, policy-override resets, decommission) also ask **you** to approve them through the client's elicitation prompt, when the client supports elicitation. Decline or cancel and nothing is sent. Clients without elicitation keep the reason and `confirm` checks only. `ninjaone_api_write` calls to the same routes ask too. An approval covers only the exact call it was given for (same tool and arguments, including reason), is single-use and expires after 10 minutes.
 - Device actions return a **dispatch**: queued to the agent but not confirmed as done. The reply says how to check the device's activities for the outcome.
 - Writes are never retried automatically. NinjaOne actions have no idempotency key, so a retried reboot is a second reboot.
-- `ninjaone_api` maps every write route in NinjaOne's spec to a capability or to "never" (a test enforces this), and refuses routes it cannot classify.
+- `ninjaone_api_write` maps every write route in NinjaOne's spec to a capability or to "never" (a test enforces this), and refuses routes it cannot classify.
 
 ## Configuration
 
@@ -184,6 +184,7 @@ The module:
 | `user`, `group` | DynamicUser | |
 | `installCli` | `enable` | binary on PATH |
 | `extraArgs`, `environment` | | never put a secret here |
+| `claudeCode.permissions`, `claudeCode.serverName` | `true`, `"ninjaone"` | installs `/etc/claude-code/managed-settings.d/ninjaone-mcp.json`: allow `mcp__<serverName>__*`, ask `mcp__<serverName>__*_write`; set `serverName` to the name you gave `claude mcp add` |
 
 To install only the CLI for stdio use on a workstation, set `services.ninjaone-mcp.installCli = true;` and leave `enable` off. `overlays.default` provides `pkgs.ninjaone-mcp`.
 
