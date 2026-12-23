@@ -1,0 +1,22 @@
+[
+  "ninjaone_activity",
+  "ninjaone_alert",
+  "ninjaone_api",
+  "ninjaone_backup",
+  "ninjaone_custom_field",
+  "ninjaone_device",
+  "ninjaone_device_detail",
+  "ninjaone_document",
+  "ninjaone_kb_article",
+  "ninjaone_location",
+  "ninjaone_lookup",
+  "ninjaone_organization",
+  "ninjaone_patch",
+  "ninjaone_report",
+  "ninjaone_script",
+  "ninjaone_software_license",
+  "ninjaone_status",
+  "ninjaone_tag",
+  "ninjaone_ticket",
+  "ninjaone_user"
+]

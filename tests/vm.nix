@@ -363,10 +363,12 @@ pkgs.testers.runNixOSTest {
         assert float(found.group(1)) < 3.0, f"unit exposure score regressed: {out}"
         machine.fail(f"nsenter --mount --target {pid} -- test -w /etc")
 
-    with subtest("Claude Code asks before every _write tool by default"):
+    with subtest("Claude Code allows the read tools and leaves *_write ones to prompt"):
         import json
         got = json.loads(machine.succeed("cat /etc/claude-code/managed-settings.d/ninjaone-mcp.json"))
-        assert got == {"permissions": {"allow": ["mcp__ninjaone__*"], "ask": ["mcp__ninjaone__*_write"]}}, got
+        allow = got["permissions"]["allow"]
+        assert list(got["permissions"]) == ["allow"], got
+        assert "mcp__ninjaone__ninjaone_status" in allow and not any(a.endswith("_write") or "*" in a for a in allow), allow
 
     with subtest("it survives a restart"):
         machine.succeed("systemctl restart ninjaone-mcp.service")

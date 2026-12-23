@@ -16,7 +16,7 @@ The server is read-only by default. Writes are turned on per **capability** (tic
 | ticketing | `ninjaone_ticket` (get, boards, board_run, log entries, lookups) |
 | backup | `ninjaone_backup` (jobs, integrity-check jobs, usage) |
 
-Every tool takes an `action`. A tool's writes live on a separate `<tool>_write` tool (`ninjaone_ticket_write`, `ninjaone_script_write` run, `ninjaone_tag_write` merge, ...), registered only when one of its capabilities is enabled. Every tool not ending in `_write` is read-only, so a client can allow `mcp__ninjaone__*` and ask before `mcp__ninjaone__*_write` (the NixOS module installs exactly that for Claude Code). Lists:
+Every tool takes an `action`. A tool's writes live on a separate `<tool>_write` tool (`ninjaone_ticket_write`, `ninjaone_script_write` run, `ninjaone_tag_write` merge, ...), registered only when one of its capabilities is enabled. Every tool not ending in `_write` is read-only, so a client can allow the read tools and leave each `*_write` one to prompt. The NixOS module does that for Claude Code, from `internal/tools/claude_read_tools.json` (a test keeps it equal to the served read tools). Lists:
 - return a brief field set unless you pass `fields`;
 - cap results at 200 items and 60 KiB, adding a `_truncation` note when they have to cut;
 - return `next_cursor` when there is more. Pass it back as `cursor`. It hides NinjaOne's six different paging schemes.
@@ -184,7 +184,7 @@ The module:
 | `user`, `group` | DynamicUser | |
 | `installCli` | `enable` | binary on PATH |
 | `extraArgs`, `environment` | | never put a secret here |
-| `claudeCode.permissions`, `claudeCode.serverName` | `true`, `"ninjaone"` | installs `/etc/claude-code/managed-settings.d/ninjaone-mcp.json`: allow `mcp__<serverName>__*`, ask `mcp__<serverName>__*_write`; set `serverName` to the name you gave `claude mcp add` |
+| `claudeCode.permissions`, `claudeCode.serverName` | `true`, `"ninjaone"` | installs `/etc/claude-code/managed-settings.d/ninjaone-mcp.json`: allow each read tool `mcp__<serverName>__<tool>`; `*_write` tools get the normal prompt, where "don't ask again" allows one for good; set `serverName` to the name you gave `claude mcp add` |
 
 To install only the CLI for stdio use on a workstation, set `services.ninjaone-mcp.installCli = true;` and leave `enable` off. `overlays.default` provides `pkgs.ninjaone-mcp`.
 

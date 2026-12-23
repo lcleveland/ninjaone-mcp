@@ -197,6 +197,13 @@ func TestOnlyWriteToolsCanWrite(t *testing.T) {
 			t.Errorf("%s ends in _write but has no write action", name)
 		}
 	}
+	var reads []string
+	for name := range tools {
+		if !strings.HasSuffix(name, "_write") {
+			reads = append(reads, name)
+		}
+	}
+	checkReadTools(t, reads)
 	for name := range writers {
 		if tools[name] == nil {
 			t.Errorf("%s not registered with every capability on", name)

@@ -141,8 +141,7 @@ in
       file = "claude-code/managed-settings.d/ninjaone-mcp.json";
       want = {
         permissions = {
-          allow = [ "mcp__n1__*" ];
-          ask = [ "mcp__n1__*_write" ];
+          allow = map (t: "mcp__n1__${t}") (lib.importJSON ../internal/tools/claude_read_tools.json);
         };
       };
     in
