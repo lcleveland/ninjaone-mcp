@@ -108,3 +108,35 @@ func TestApprovalExpires(t *testing.T) {
 		t.Fatal("expired approval redeemed")
 	}
 }
+
+func TestBatchApprovalCoversOtherDevicesOnly(t *testing.T) {
+	var writes []string
+	var bodies []map[string]any
+	asked := 0
+	batch := &mcp.ClientOptions{ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+		asked++
+		return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"batch": true}}, nil
+	}}
+	approvals = newApprovalStore()
+	t.Cleanup(func() { approvals = newApprovalStore() })
+	cs := sessionLog(t, allow("device-actions"), nil, fakeDevice(t, &writes, &bodies), batch)
+	for _, c := range []struct {
+		args  map[string]any
+		asked int
+	}{
+		{map[string]any{"action": "reboot", "id": 5, "reason": "r"}, 1},
+		{map[string]any{"action": "reboot", "id": 6, "reason": "r"}, 1},     // other device: batched
+		{map[string]any{"action": "reboot", "id": 7, "reason": "other"}, 2}, // other reason: asks
+	} {
+		if _, isErr, text := call(t, cs, "ninjaone_device_action_write", c.args); isErr || asked != c.asked {
+			t.Errorf("%v: isErr=%v asked=%d %s", c.args, isErr, asked, text)
+		}
+	}
+	if len(writes) != 3 {
+		t.Errorf("writes %v", writes)
+	}
+	approvals.now = func() time.Time { return time.Now().Add(approvalTTL + time.Second) }
+	if approvals.batched([]byte("x")) {
+		t.Error("unknown binding batched")
+	}
+}
