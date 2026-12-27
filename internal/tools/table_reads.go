@@ -58,7 +58,7 @@ var readTools = []Tool{
 			{Action: "fleet_scoped", Help: "values across organizations/locations/devices; query scopes, fields, updatedAfter.", Path: "/v2/queries/scoped-custom-fields", Paging: Cursor, Items: "results"},
 			{Action: "fleet_detailed", Help: "as fleet, with each value's field type and metadata; query fields, updatedAfter.", Path: "/v2/queries/custom-fields-detailed", Paging: Cursor, Items: "results", DF: true},
 			{Action: "fleet_scoped_detailed", Help: "as fleet_scoped, with each value's field type and metadata; query scopes, fields, updatedAfter.", Path: "/v2/queries/scoped-custom-fields-detailed", Paging: Cursor, Items: "results"},
-			{Action: "definitions", Help: "field definitions (name, label, type, scope, permissions); query scopes.", Path: "/v2/device-custom-fields",
+			{Action: "definitions", Help: "field definitions (name, label, type, scope, permissions) for every scope; query scopes. Add content to fields for dropdown option ids (content.values), required and limits, before writing a value.", Path: "/v2/device-custom-fields",
 				Brief: []string{"name", "label", "type", "definitionScope", "description", "apiPermission"}},
 			{Action: "set_device", Help: "set values on device id; body {fieldName: value, ...}. Dates are epoch milliseconds; dropdowns take option ids.", Method: "PATCH",
 				Path: "/v2/device/{id}/custom-fields", Capability: "custom-fields", Body: true},

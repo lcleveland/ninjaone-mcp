@@ -20,7 +20,7 @@ var deviceWriteTools = []Tool{
 				Capability: "device-actions", ReasonField: "reason", Dispatch: true, Confirm: true, Destructive: true},
 			{Action: "service_control", Help: "start/stop/restart Windows service query.serviceId on device id; body {action: START|PAUSE|STOP|RESTART}.", Method: "POST",
 				Path: "/v2/device/{id}/windows-service/{serviceId}/control", Capability: "device-actions", Body: true, Require: []string{"action"}, Dispatch: true, Destructive: true},
-			{Action: "service_configure", Help: "change startup type (and account) of Windows service query.serviceId on device id; body {startType: AUTO_START|AUTO_START_DELAYED|DEMAND_START|DISABLED, userName}. Persists across reboots.", Method: "POST",
+			{Action: "service_configure", Help: "change startup type (and account) of Windows service query.serviceId on device id; body {startType: AUTO_START|AUTO_START_DELAYED|DEMAND_START|DISABLED|BOOT_START|SYSTEM_START, userName}. Persists across reboots.", Method: "POST",
 				Path: "/v2/device/{id}/windows-service/{serviceId}/configure", Capability: "device-actions", Body: true, Require: []string{"startType"}, Dispatch: true, Destructive: true},
 			{Action: "patch_apply_os", Help: "install the OS patches policy has approved on device id; may reboot it depending on policy.", Method: "POST",
 				Path: "/v2/device/{id}/patch/os/apply", Capability: "device-actions", Dispatch: true, Destructive: true},
