@@ -39,6 +39,7 @@ func Handler(cfg *config.Config, s *mcp.Server, c *ninjaone.Client, log *slog.Lo
 
 	var h http.Handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
 		&mcp.StreamableHTTPOptions{Logger: log, SessionTimeout: 10 * time.Minute})
+	h = requireSession(h)
 	if cfg.HTTPAuthToken != "" {
 		want := []byte(cfg.HTTPAuthToken)
 		verify := func(_ context.Context, tok string, _ *http.Request) (*auth.TokenInfo, error) {
